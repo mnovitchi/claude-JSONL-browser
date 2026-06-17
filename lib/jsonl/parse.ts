@@ -7,6 +7,7 @@ import type {
   TranscriptEvent,
   TranscriptImage,
 } from './types'
+import { looksLikeCodexJsonl, parseCodexJsonl } from './parseCodex'
 
 interface ParsedLine {
   lineNumber: number
@@ -25,6 +26,15 @@ interface RenderHelpers {
 const METADATA_ONLY_TYPES = new Set(['queue-operation', 'file-history-snapshot'])
 
 export function parseClaudeJsonl(input: string, options: ParseOptions = {}): ParseResult {
+  return parseConversationJsonl(input, options)
+}
+
+export function parseConversationJsonl(input: string, options: ParseOptions = {}): ParseResult {
+  if (looksLikeCodexJsonl(input)) return parseCodexJsonl(input, options)
+  return parseClaudeJsonlInternal(input, options)
+}
+
+function parseClaudeJsonlInternal(input: string, options: ParseOptions = {}): ParseResult {
   const parsedLines = parseLines(input)
   const events: TranscriptEvent[] = []
   const rawRecords: RawPreservedRecord[] = []
@@ -71,6 +81,7 @@ export function parseClaudeJsonl(input: string, options: ParseOptions = {}): Par
   const totalRecords = parsedLines.length
 
   return {
+    format: 'claude',
     events,
     rawRecords,
     sidecars,

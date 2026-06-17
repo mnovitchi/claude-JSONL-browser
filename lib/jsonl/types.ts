@@ -78,6 +78,7 @@ export interface ParseStats {
 }
 
 export interface ParseResult {
+  format?: 'claude' | 'codex' | 'unknown'
   events: TranscriptEvent[]
   rawRecords: RawPreservedRecord[]
   sidecars: SidecarReference[]
@@ -87,6 +88,10 @@ export interface ParseResult {
     sessionId?: string
     gitBranch?: string
     cwd?: string
+    cliVersion?: string
+    source?: string
+    model?: string
+    originator?: string
   }
 }
 

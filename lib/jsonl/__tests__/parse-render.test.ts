@@ -9,8 +9,9 @@ import { renderSafeText } from '../renderSafeText'
 import { createTextPreview } from '../textPreview'
 
 const line = (value: unknown) => JSON.stringify(value)
+const codexSampleRoot = 'C:/Work/2026-06-17-codex_traces'
 
-describe('Claude JSONL conversion', () => {
+describe('JSONL conversion', () => {
   it('accounts for every record and preserves tool results, tool references, and progress messages', () => {
     const jsonl = [
       line({ type: 'queue-operation', operation: 'enqueue', timestamp: '2026-04-01T07:33:17.422Z', sessionId: 'session-a' }),
@@ -394,6 +395,139 @@ describe('Claude JSONL conversion', () => {
     expect(markdown).not.toContain('_No displayable content._')
   })
 
+  it('auto-detects Codex CLI traces and renders UI messages, tool calls, and patch events', () => {
+    const encryptedReasoning = 'x'.repeat(5000)
+    const jsonl = [
+      line({
+        timestamp: '2026-06-16T11:31:46.060Z',
+        type: 'session_meta',
+        payload: {
+          id: 'codex-session',
+          cwd: 'C:\\repo\\demo',
+          cli_version: '0.140.0-alpha.2',
+          source: 'vscode',
+          originator: 'codex_vscode',
+          model_provider: 'openai',
+        },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:46.061Z',
+        type: 'event_msg',
+        payload: { type: 'task_started', turn_id: 'turn-1', started_at: 1781609506 },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:46.062Z',
+        type: 'response_item',
+        payload: {
+          type: 'message',
+          role: 'developer',
+          content: [{ type: 'input_text', text: 'developer-only duplicate' }],
+        },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:46.063Z',
+        type: 'response_item',
+        payload: {
+          type: 'message',
+          role: 'user',
+          content: [{ type: 'input_text', text: 'duplicated context wrapper' }],
+        },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:46.064Z',
+        type: 'event_msg',
+        payload: { type: 'user_message', message: 'Please inspect this Codex project.' },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:47.000Z',
+        type: 'event_msg',
+        payload: { type: 'agent_message', message: 'I will inspect the files.', phase: 'commentary' },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:48.000Z',
+        type: 'response_item',
+        payload: {
+          type: 'function_call',
+          name: 'shell_command',
+          arguments: JSON.stringify({ command: 'Get-ChildItem', timeout_ms: 10000 }),
+          call_id: 'call-shell',
+        },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:49.000Z',
+        type: 'response_item',
+        payload: {
+          type: 'function_call_output',
+          call_id: 'call-shell',
+          output: 'Exit code: 0\nWall time: 0.1 seconds\nOutput:\nREADME.md',
+        },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:50.000Z',
+        type: 'response_item',
+        payload: {
+          type: 'custom_tool_call',
+          name: 'apply_patch',
+          call_id: 'call-patch',
+          input: '*** Begin Patch\n*** Update File: README.md\n@@\n-old\n+new\n*** End Patch\n',
+        },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:51.000Z',
+        type: 'event_msg',
+        payload: {
+          type: 'patch_apply_end',
+          call_id: 'call-patch',
+          stdout: 'Success. Updated the following files:\nM README.md\n',
+          stderr: '',
+          success: true,
+          changes: {
+            'C:\\repo\\demo\\README.md': { type: 'update', unified_diff: '@@ -1 +1 @@\n-old\n+new\n' },
+          },
+          status: 'completed',
+        },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:52.000Z',
+        type: 'response_item',
+        payload: { type: 'reasoning', summary: [], encrypted_content: encryptedReasoning },
+      }),
+      line({
+        timestamp: '2026-06-16T11:31:53.000Z',
+        type: 'event_msg',
+        payload: { type: 'token_count', info: { total_token_usage: { total_tokens: 42 } } },
+      }),
+    ].join('\n')
+
+    const result = parseClaudeJsonl(jsonl)
+    const readable = renderMarkdown(result, 'readable')
+    const full = renderMarkdown(result, 'full')
+
+    expect(result.format).toBe('codex')
+    expect(result.session).toMatchObject({
+      sessionId: 'codex-session',
+      cwd: 'C:\\repo\\demo',
+      cliVersion: '0.140.0-alpha.2',
+      source: 'vscode',
+      originator: 'codex_vscode',
+    })
+    expect(result.stats.totalRecords).toBe(12)
+    expect(result.stats.accountedRecords).toBe(12)
+    expect(result.stats.hiddenMetadataRecords).toBeGreaterThan(0)
+    expect(readable).toContain('Codex CLI Conversation Log')
+    expect(readable).toContain('Please inspect this Codex project.')
+    expect(readable).toContain('I will inspect the files.')
+    expect(readable).toContain('Tool call: shell_command')
+    expect(readable).toContain('Get-ChildItem')
+    expect(readable).toContain('Tool call: apply_patch')
+    expect(readable).toContain('Patch applied')
+    expect(readable).toContain('README.md')
+    expect(readable).not.toContain('developer-only duplicate')
+    expect(readable).not.toContain('duplicated context wrapper')
+    expect(full).toContain('[large string omitted: 5000 chars]')
+    expect(full).not.toContain(encryptedReasoning)
+  })
+
   it('redacts small data-URI image payloads from display text', () => {
     const tinyImage = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
     const markdown = `## Tool result\n\n![image/png](data:image/png;base64,${tinyImage})`
@@ -466,5 +600,35 @@ describe('Claude JSONL conversion', () => {
     expect(readableMarkdown).toContain('Agent progress')
     expect(readableMarkdown).toContain('Tool reference')
     expect(readableMarkdown).not.toContain('iVBORw0KGgoAAAANSUhEUgAA')
+  })
+
+  const runCodexSamples = existsSync(codexSampleRoot)
+
+  it.skipIf(!runCodexSamples)('accounts for every record in the local Codex CLI sample traces', () => {
+    const jsonlFiles = readdirSync(codexSampleRoot)
+      .filter((fileName) => fileName.endsWith('.jsonl'))
+      .map((fileName) => join(codexSampleRoot, fileName))
+
+    let totalRecords = 0
+    let accountedRecords = 0
+    let toolCallEvents = 0
+    let readableMarkdown = ''
+
+    jsonlFiles.forEach((filePath) => {
+      const result = parseClaudeJsonl(readFileSync(filePath, 'utf8'))
+      expect(result.format).toBe('codex')
+      expect(result.stats.invalidRecords).toBe(0)
+
+      totalRecords += result.stats.totalRecords
+      accountedRecords += result.stats.accountedRecords
+      toolCallEvents += result.events.filter((event) => event.title.startsWith('Tool call')).length
+      readableMarkdown += renderMarkdown(result, 'readable')
+    })
+
+    expect(totalRecords).toBeGreaterThan(100)
+    expect(accountedRecords).toBe(totalRecords)
+    expect(toolCallEvents).toBeGreaterThan(0)
+    expect(readableMarkdown).toContain('Codex CLI Conversation Log')
+    expect(readableMarkdown).toContain('Tool call')
   })
 })
