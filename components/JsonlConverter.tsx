@@ -38,7 +38,7 @@ import {
 } from '@/lib/tauri/claudeProjects'
 import { CompareView } from '@/components/jsonl/CompareView'
 import { TranscriptBody } from '@/components/jsonl/TranscriptBody'
-import { parseClaudeJsonl } from '@/lib/jsonl/parse'
+import { parseConversationJsonl } from '@/lib/jsonl/parse'
 import { computeIngest, type FileData } from '@/lib/jsonl/ingest'
 import { renderMarkdown } from '@/lib/jsonl/renderMarkdown'
 import { renderPreview } from '@/lib/jsonl/renderPreview'
@@ -374,7 +374,7 @@ export default function JsonlConverter() {
   }
 
   const convertFile = (file: FileData): FileData => {
-    const parseResult = parseClaudeJsonl(file.content, { sidecarFiles })
+    const parseResult = parseConversationJsonl(file.content, { sidecarFiles })
     const markdown = renderMarkdown(parseResult, 'readable')
     const fullMarkdown = renderMarkdown(parseResult, 'full')
     const preview = renderPreview(parseResult)
@@ -696,7 +696,7 @@ export default function JsonlConverter() {
         <div className="flex-1 overflow-y-auto p-2 custom-scrollbar">
           {files.length === 0 ? (
             <div className="p-4 text-center text-everforest-grey1 text-sm">
-              Upload JSONL files or a Claude project folder.
+              Upload Claude or Codex JSONL files, or a Claude project folder.
             </div>
           ) : (
             sortedFiles.map((file) => {
@@ -1134,7 +1134,7 @@ function EmptyState({ onChooseFiles, onChooseFolder }: { onChooseFiles: () => vo
     <div className="h-full flex flex-col items-center justify-center text-center text-everforest-grey1">
       <FolderOpen className="w-16 h-16 text-everforest-grey0 mb-4" />
       <h2 className="text-2xl text-everforest-fg mb-2">No file selected</h2>
-      <p className="mb-8 text-base max-w-md">Upload JSONL files, or choose the whole Claude project folder to include full tool outputs.</p>
+      <p className="mb-8 text-base max-w-md">Upload Claude or Codex JSONL files, or choose the whole Claude project folder to include full tool outputs.</p>
       <div className="flex flex-col sm:flex-row gap-3">
         <button
           type="button"

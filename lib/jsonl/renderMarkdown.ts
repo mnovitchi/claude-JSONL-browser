@@ -3,11 +3,15 @@ import type { ParseResult, TranscriptEvent } from './types'
 export type MarkdownMode = 'readable' | 'full'
 
 export function renderMarkdown(result: ParseResult, mode: MarkdownMode = 'readable'): string {
-  const lines: string[] = ['# Chat Conversation Log', '']
+  const lines: string[] = [`# ${conversationTitle(result)}`, '']
 
   if (result.session?.sessionId) lines.push(`**Session ID:** ${result.session.sessionId}`)
   if (result.session?.gitBranch) lines.push(`**Branch:** ${result.session.gitBranch}`)
   if (result.session?.cwd) lines.push(`**Working Directory:** ${result.session.cwd}`)
+  if (result.session?.cliVersion) lines.push(`**CLI Version:** ${result.session.cliVersion}`)
+  if (result.session?.source) lines.push(`**Source:** ${result.session.source}`)
+  if (result.session?.originator) lines.push(`**Originator:** ${result.session.originator}`)
+  if (result.session?.model) lines.push(`**Model:** ${result.session.model}`)
 
   lines.push(
     '',
@@ -37,7 +41,7 @@ export function renderMarkdown(result: ParseResult, mode: MarkdownMode = 'readab
         lines.push(`### Line ${record.lineNumber}: ${record.recordType}`, '')
         lines.push(record.reason, '')
         lines.push('```json')
-        lines.push(stringifySafe(record.raw))
+        lines.push(stringifySafe(redactLargeFields(record.raw)))
         lines.push('```', '')
       })
     }
@@ -52,6 +56,12 @@ export function renderMarkdown(result: ParseResult, mode: MarkdownMode = 'readab
   }
 
   return lines.join('\n').replace(/\n{4,}/g, '\n\n\n').trim() + '\n'
+}
+
+function conversationTitle(result: ParseResult): string {
+  if (result.format === 'codex') return 'Codex CLI Conversation Log'
+  if (result.format === 'claude') return 'Claude Code Conversation Log'
+  return 'Chat Conversation Log'
 }
 
 function renderEvent(event: TranscriptEvent, mode: MarkdownMode): string {
@@ -95,4 +105,26 @@ function stringifySafe(value: unknown): string {
   } catch {
     return String(value)
   }
+}
+
+function redactLargeFields(value: unknown): unknown {
+  if (typeof value === 'string') {
+    if (value.length > 4000) return `[large string omitted: ${value.length} chars]`
+    return value
+  }
+
+  if (Array.isArray(value)) return value.map(redactLargeFields)
+  if (!value || typeof value !== 'object') return value
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, child]) => {
+      if (typeof child === 'string') {
+        const lowerKey = key.toLowerCase()
+        if ((lowerKey.includes('encrypted') || lowerKey.includes('base64') || lowerKey === 'data') && child.length > 120) {
+          return [key, `[large string omitted: ${child.length} chars]`]
+        }
+      }
+      return [key, redactLargeFields(child)]
+    }),
+  )
 }
