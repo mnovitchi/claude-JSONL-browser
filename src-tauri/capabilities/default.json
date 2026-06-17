@@ -14,15 +14,20 @@
     },
     {
       "identifier": "fs:allow-read-dir",
-      "allow": [{ "path": "$HOME/.claude/projects" }, { "path": "$HOME/.claude/projects/**" }]
+      "allow": [
+        { "path": "$HOME/.claude/projects" },
+        { "path": "$HOME/.claude/projects/**" },
+        { "path": "$HOME/.codex/sessions" },
+        { "path": "$HOME/.codex/sessions/**" }
+      ]
     },
     {
       "identifier": "fs:allow-read-text-file",
-      "allow": [{ "path": "$HOME/.claude/projects/**" }]
+      "allow": [{ "path": "$HOME/.claude/projects/**" }, { "path": "$HOME/.codex/sessions/**" }]
     },
     {
       "identifier": "fs:allow-stat",
-      "allow": [{ "path": "$HOME/.claude/projects/**" }]
+      "allow": [{ "path": "$HOME/.claude/projects/**" }, { "path": "$HOME/.codex/sessions/**" }]
     }
   ]
 }
