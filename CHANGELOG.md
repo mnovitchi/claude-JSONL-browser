@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.0 · 2026-06-17 · commit 3feac0c
+
+### Codex CLI traces
+- **Codex trace support** — Codex CLI JSONL traces are now auto-detected and rendered alongside Claude logs, with no extra steps.
+- **Import Codex Sessions** — a desktop picker browses `~/.codex/sessions` grouped by date and imports a single rollout session; its project and git branch are read from the session's own metadata.
+
+### Exporting
+- **Codex records in full exports** — *Full* Markdown exports preserve unrecognized Codex records, with large opaque payloads redacted to a short placeholder so the output stays readable.
+
 ## v0.2.0 · 2026-06-12 · commit 3dbb3ae
 
 ### Transcript viewing
