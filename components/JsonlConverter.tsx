@@ -19,6 +19,7 @@ import {
   FolderDown,
   FolderOpen,
   HardDrive,
+  History,
   Layers,
   Menu,
   Search,
@@ -36,6 +37,11 @@ import {
   type ClaudeProject,
   type ImportedFile,
 } from '@/lib/tauri/claudeProjects'
+import {
+  listCodexSessions,
+  readCodexSession,
+  type CodexSessionGroup,
+} from '@/lib/tauri/codexSessions'
 import { CompareView } from '@/components/jsonl/CompareView'
 import { TranscriptBody } from '@/components/jsonl/TranscriptBody'
 import { parseConversationJsonl } from '@/lib/jsonl/parse'
@@ -110,6 +116,10 @@ export default function JsonlConverter() {
   const [importProjects, setImportProjects] = useState<ClaudeProject[]>([])
   const [importLoading, setImportLoading] = useState(false)
   const [importError, setImportError] = useState('')
+  const [codexModalOpen, setCodexModalOpen] = useState(false)
+  const [codexGroups, setCodexGroups] = useState<CodexSessionGroup[]>([])
+  const [codexLoading, setCodexLoading] = useState(false)
+  const [codexError, setCodexError] = useState('')
   const store = useFileViewState()
 
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -515,6 +525,34 @@ export default function JsonlConverter() {
     }
   }
 
+  const openCodexModal = async () => {
+    setCodexModalOpen(true)
+    setCodexError('')
+    setCodexLoading(true)
+    try {
+      setCodexGroups(await listCodexSessions())
+    } catch (err) {
+      setCodexGroups([])
+      setCodexError(err instanceof Error ? err.message : 'Could not read ~/.codex/sessions.')
+    } finally {
+      setCodexLoading(false)
+    }
+  }
+
+  const importCodexSession = async (path: string) => {
+    setCodexError('')
+    setCodexLoading(true)
+    try {
+      const file = await readCodexSession(path)
+      ingestFiles([file], { replace: clearOnImport })
+      setCodexModalOpen(false)
+    } catch (err) {
+      setCodexError(err instanceof Error ? err.message : 'Could not read this session.')
+    } finally {
+      setCodexLoading(false)
+    }
+  }
+
   return (
     <div className="h-screen bg-everforest-bg0 flex overflow-hidden">
       <aside
@@ -649,6 +687,22 @@ export default function JsonlConverter() {
           >
             <FolderDown className="w-3.5 h-3.5" />
             Import Claude Projects
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void openCodexModal()}
+            disabled={!isDesktop}
+            title={isDesktop ? 'Import sessions from ~/.codex/sessions' : 'Requires the desktop app'}
+            className={cn(
+              'w-full mb-3 px-3 py-2 rounded-md text-xs flex items-center justify-center gap-1 border transition-colors',
+              isDesktop
+                ? 'bg-everforest-bg2 text-everforest-aqua border-everforest-bg4 hover:bg-everforest-bg3'
+                : 'bg-everforest-bg1 text-everforest-grey1 border-everforest-bg3 opacity-60 cursor-not-allowed',
+            )}
+          >
+            <History className="w-3.5 h-3.5" />
+            Import Codex Sessions
           </button>
 
           {files.length > 0 && (
@@ -990,6 +1044,89 @@ export default function JsonlConverter() {
                       {project.sessionCount} session{project.sessionCount === 1 ? '' : 's'}
                     </span>
                   </button>
+                ))
+              )}
+            </div>
+
+            <div className="px-4 py-3 border-t border-everforest-bg4">
+              <label className="flex items-center gap-2 text-xs text-everforest-fg cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={clearOnImport}
+                  onChange={(event) => setClearOnImport(event.target.checked)}
+                  className="accent-everforest-purple"
+                />
+                Clear loaded sessions before importing
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {codexModalOpen && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-everforest-bg-dim/80 p-4"
+          onClick={() => !codexLoading && setCodexModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md max-h-[80vh] flex flex-col bg-everforest-bg1 border border-everforest-bg4 rounded-lg shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-everforest-bg4">
+              <div className="min-w-0">
+                <h3 className="text-sm text-everforest-fg flex items-center gap-2">
+                  <History className="w-4 h-4 text-everforest-aqua" />
+                  Import Codex Sessions
+                </h3>
+                <p className="mt-0.5 text-xs text-everforest-grey1 truncate">From ~/.codex/sessions</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCodexModalOpen(false)}
+                className="p-1 text-everforest-grey1 hover:text-everforest-fg transition-colors"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-2 custom-scrollbar">
+              {codexLoading ? (
+                <div className="p-6 text-center text-everforest-grey1 text-sm">Loading…</div>
+              ) : codexError ? (
+                <div className="p-4 text-center text-everforest-red text-sm">{codexError}</div>
+              ) : codexGroups.length === 0 ? (
+                <div className="p-6 text-center text-everforest-grey1 text-sm">
+                  No Codex sessions found at ~/.codex/sessions.
+                </div>
+              ) : (
+                codexGroups.map((group) => (
+                  <div key={group.date} className="mb-2">
+                    <div className="px-2 py-1 text-[11px] font-medium text-everforest-grey1 sticky top-0 bg-everforest-bg1">
+                      {group.date}
+                    </div>
+                    {group.sessions.map((session) => (
+                      <button
+                        key={session.path}
+                        type="button"
+                        onClick={() => void importCodexSession(session.path)}
+                        className="w-full px-3 py-2 mb-1 rounded-md text-left flex items-center justify-between gap-3 border border-transparent text-everforest-fg hover:bg-everforest-bg2 hover:border-everforest-bg4 transition-colors"
+                      >
+                        <span className="min-w-0 flex items-center gap-2">
+                          <span className="shrink-0 text-[11px] text-everforest-grey1 tabular-nums">{session.time}</span>
+                          <span className="text-xs truncate" title={session.project || session.id}>
+                            {session.project || session.id}
+                          </span>
+                          {session.branch && (
+                            <span className="shrink-0 text-[11px] text-everforest-aqua truncate" title={session.branch}>
+                              {session.branch}
+                            </span>
+                          )}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-everforest-grey1">{formatFileSize(session.size)}</span>
+                      </button>
+                    ))}
+                  </div>
                 ))
               )}
             </div>
